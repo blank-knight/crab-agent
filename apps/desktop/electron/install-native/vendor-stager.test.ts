@@ -376,4 +376,57 @@ describe('vendor-stager bare-machine regression (runs everywhere)', () => {
       fs.rmSync(home, { recursive: true, force: true })
     }
   })
+
+  test('recordStamp path: healthy venv survives, no retire, stamp lands at the tail (verifier Important#1)', async () => {
+    const home = tmpHome()
+    try {
+      const vendorDir = path.join(home, 'vendor')
+      const hermesHome = path.join(home, 'hermes-home')
+      const installDir = path.join(hermesHome, 'hermes-agent')
+
+      // Vendor tree with a readable runtime stamp.
+      fs.mkdirSync(path.join(vendorDir, 'bin'), { recursive: true })
+      fs.writeFileSync(path.join(vendorDir, 'bin', 'uv.exe'), 'uv-binary')
+      fs.writeFileSync(path.join(vendorDir, 'vendor-runtime-stamp.json'), JSON.stringify({ commit: 'new456' }))
+
+      // Installed state = the exact post-af-next-launch shape on GBJ-1094:
+      // engine checkout present (with install-stamp so the engine gate says
+      // fresh, no retirement), FULLY healthy venv (both probes pass), but
+      // the installed vendor-runtime-stamp.json is ABSENT (the af bug).
+      fs.mkdirSync(path.join(installDir, 'venv', 'Scripts'), { recursive: true })
+      fs.writeFileSync(path.join(installDir, 'venv', 'Scripts', 'python.exe'), 'real-python')
+      fs.mkdirSync(path.join(installDir, 'venv', 'Lib', 'site-packages'), { recursive: true })
+      fs.mkdirSync(path.join(installDir, 'hermes_cli'), { recursive: true })
+      fs.writeFileSync(path.join(installDir, 'hermes_cli', 'main.py'), '')
+      fs.mkdirSync(path.join(installDir, 'python'), { recursive: true })
+      fs.writeFileSync(path.join(installDir, 'python', 'python.exe'), 'real-python')
+      fs.writeFileSync(path.join(installDir, 'install-stamp.json'), JSON.stringify({ commit: 'new456' }))
+      // pre-assert: corpse-free, stamp absent, gate verdict shape
+      assert.equal(fs.existsSync(path.join(installDir, 'vendor-runtime-stamp.json')), false)
+
+      const logs: string[] = []
+      const result = await stageVendorFiles({
+        vendorDir,
+        hermesHome,
+        installDir,
+        keepVendor: true,
+        log: l => logs.push(l)
+      })
+
+      assert.equal(result.ok, true, JSON.stringify(result))
+      // venv SURVIVED untouched (the BUG-2 symptom never fires).
+      assert.equal(
+        fs.readFileSync(path.join(installDir, 'venv', 'Scripts', 'python.exe'), 'utf8'),
+        'real-python'
+      )
+      // No retirement of anything: engine untouched, no venv.old generation.
+      const venvGens = fs.readdirSync(installDir).filter((n: string) => n.startsWith('venv.old'))
+      assert.equal(venvGens.length, 0, `venv was retired: ${venvGens.join(',')}`)
+      // The stamp landed via the tail (section 7) execution half.
+      assert.ok(fs.existsSync(path.join(installDir, 'vendor-runtime-stamp.json')))
+      assert.ok(logs.some(l => l.includes('record stamp and keep venv')), logs.join('\n'))
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true })
+    }
+  })
 })

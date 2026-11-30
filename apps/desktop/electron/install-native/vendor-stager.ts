@@ -204,18 +204,13 @@ export async function stageVendorFiles(opts: StageVendorOptions): Promise<StageV
       log('[vendor] WARNING: vendor-runtime-stamp copy failed (non-fatal; next run re-syncs)')
     }
   } else if (gates.venv.recordStamp) {
-    // PS1 0.17.7 elseif EXECUTION half: healthy venv, no installed stamp —
-    // record the vendor stamp and keep the venv (fail-safe bookkeeping).
+    // Verdict-only branch: the decision half said "record and keep". The
+    // EXECUTION half lives at the tail (section 7, after the full ladder
+    // succeeded) so a staging failure mid-ladder can never leave a fresh
+    // vendor stamp stamped onto a venv that section 6 did not rebuild —
+    // that window (stale venv gets the new commit's stamp and is kept
+    // forever) was the verifier's Important#3 on the af fix.
     log(`[vendor] venv gate: ${gates.venv.reason}`)
-    try {
-      const vendorStamp = path.join(vendorDir, 'vendor-runtime-stamp.json')
-      if (fs.existsSync(vendorStamp) && !fs.existsSync(path.join(installDir, 'vendor-runtime-stamp.json'))) {
-        fs.mkdirSync(installDir, { recursive: true })
-        fs.copyFileSync(vendorStamp, path.join(installDir, 'vendor-runtime-stamp.json'))
-      }
-    } catch {
-      /* non-fatal: next run retries */
-    }
   }
 
   // ---- 1. uv.exe -> hermesHome\bin\uv.exe
@@ -335,6 +330,24 @@ export async function stageVendorFiles(opts: StageVendorOptions): Promise<StageV
   // ---- 7. launchers + install stamp (B9/B13 fixes, now AV-immune)
   publishHermesLaunchers({ installDir, hermesHome, log })
   writeInstallStamp({ installDir, vendorDir })
+
+  // recordStamp EXECUTION half (verifier Important#3, af-ag round): write
+  // the vendor runtime stamp only now, after the full ladder succeeded, so
+  // a mid-ladder failure can never stamp a venv that section 6 did not
+  // rebuild. All paths are non-fatal — bookkeeping must never kill the
+  // install (the af lesson, applied to the keep path as well).
+  if (gates.venv.recordStamp) {
+    try {
+      const vendorStamp = path.join(vendorDir, 'vendor-runtime-stamp.json')
+      if (fs.existsSync(vendorStamp) && !fs.existsSync(path.join(installDir, 'vendor-runtime-stamp.json'))) {
+        fs.mkdirSync(installDir, { recursive: true })
+        fs.copyFileSync(vendorStamp, path.join(installDir, 'vendor-runtime-stamp.json'))
+        log('[vendor] Recorded vendor runtime stamp (keep-venv path)')
+      }
+    } catch {
+      /* non-fatal: next run retries */
+    }
+  }
 
   return { ok: true, staged }
 }
