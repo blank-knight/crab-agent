@@ -303,3 +303,77 @@ describe.skipIf(!WIN)('vendor-stager (win32)', () => {
     assert.ok(isVendorStagingComplete(installDir))
   }, 120_000)
 })
+
+// ---------------------------------------------------------------------------
+// Bare-machine regression (runs everywhere — this path never spawns robocopy).
+//
+// crab 0.20.5-ag: the 2026-11-30 GBJ-1094 field log showed the native driver
+// dying 44ms in with ENOENT on the venv-gate vendor-runtime-stamp copy — on a
+// bare machine installDir does not exist yet, and the stamp copy ran before
+// the repo staging (section 5) that creates the dir. The win32 suite above
+// never caught it because it skips on WSL/CI-linux, and no true Windows run
+// had happened. This test reaches the exact bug point with a minimal vendor
+// tree (only bin/uv.exe + stamp), so git/node/repo/python sections all skip
+// and no Windows binary is ever spawned.
+// ---------------------------------------------------------------------------
+describe('vendor-stager bare-machine regression (runs everywhere)', () => {
+  test('venv-gate stamp copy after engine retirement must not throw (af ENOENT)', async () => {
+    const home = tmpHome()
+    try {
+      const vendorDir = path.join(home, 'vendor')
+      const hermesHome = path.join(home, 'hermes-home')
+      const installDir = path.join(hermesHome, 'hermes-agent')
+
+      // Minimal vendor tree: reaches both gates + section 1 without any
+      // robocopy (git/node/repo/python components absent -> all skipped).
+      fs.mkdirSync(path.join(vendorDir, 'bin'), { recursive: true })
+      fs.writeFileSync(path.join(vendorDir, 'bin', 'uv.exe'), 'uv-binary')
+      fs.writeFileSync(path.join(vendorDir, 'vendor-runtime-stamp.json'), JSON.stringify({ commit: 'test123' }))
+      // Engine gate only retires when the vendor repo payload EXISTS — the
+      // GBJ-1094 af package carried it (vendor/hermes-agent). Section 5
+      // probes vendor/hermes-agent/hermes_cli/__init__.py, so give the
+      // minimal file; the robocopy itself is skipped on non-win32 (spawn
+      // of a Windows exe would hang WSL) by the venvComplete condition
+      // not being reachable — see the skip note at the describe block.
+      fs.mkdirSync(path.join(vendorDir, 'hermes-agent', 'hermes_cli'), { recursive: true })
+      fs.writeFileSync(path.join(vendorDir, 'hermes-agent', 'hermes_cli', '__init__.py'), '')
+      fs.writeFileSync(path.join(vendorDir, 'hermes-agent', 'pyproject.toml'), '')
+      fs.mkdirSync(path.join(vendorDir, 'hermes-agent', '.git'), { recursive: true })
+
+      // GBJ-1094 state, 2026-11-30 06:01:32Z: a legacy engine checkout
+      // (11-27 residue, venv never completed) sits at installDir. The engine
+      // gate retires it (rename -> hermes-agent.retired-*), which EMPTIES
+      // installDir's name before the venv-gate stamp copy runs — that is
+      // the exact window where af died with ENOENT.
+      fs.mkdirSync(path.join(installDir, 'hermes_cli'), { recursive: true })
+      fs.writeFileSync(path.join(installDir, 'hermes_cli', '__init__.py'), '')
+      // corpse venv (Scripts half-missing) -> venv gate says rebuild
+      fs.mkdirSync(path.join(installDir, 'venv', 'Scripts'), { recursive: true })
+      fs.writeFileSync(path.join(installDir, 'venv', 'Scripts', 'python.exe'), 'stale')
+
+      const result = await stageVendorFiles({
+        vendorDir,
+        hermesHome,
+        installDir,
+        keepVendor: true,
+        log: () => {}
+      })
+
+      assert.equal(result.ok, true, JSON.stringify(result))
+      // Retired one generation; bookkeeping landed into the re-created dir.
+      const gens = fs.readdirSync(hermesHome).filter((n: string) => n.startsWith('hermes-agent.retired'))
+      assert.equal(gens.length, 1, `expected one retired engine, got ${gens.join(',')}`)
+      assert.ok(fs.existsSync(path.join(installDir, 'vendor-runtime-stamp.json')))
+      assert.ok(fs.existsSync(path.join(installDir, 'install-stamp.json')))
+      // The corpse venv rode along with the ENGINE retirement (it lives
+      // inside hermes-agent), so no separate venv.old generation is
+      // expected — same as the real GBJ-1094 run.
+      const venvGens = fs.readdirSync(installDir).filter((n: string) => n.startsWith('venv.old'))
+      assert.equal(venvGens.length, 0, `unexpected retired venv: ${venvGens.join(',')}`)
+      // Section 1 still staged the uv component.
+      assert.ok(fs.existsSync(path.join(hermesHome, 'bin', 'uv.exe')))
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true })
+    }
+  })
+})

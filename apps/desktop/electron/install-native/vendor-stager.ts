@@ -187,9 +187,34 @@ export async function stageVendorFiles(opts: StageVendorOptions): Promise<StageV
   if (gates.venv.rebuildVenv) {
     log(`[vendor] venv gate: ${gates.venv.reason}`)
     retireDir(path.join(installDir, 'venv'), 'venv.old', log)
-    const vendorStamp = path.join(vendorDir, 'vendor-runtime-stamp.json')
-    if (fs.existsSync(vendorStamp)) {
-      fs.copyFileSync(vendorStamp, path.join(installDir, 'vendor-runtime-stamp.json'))
+    // crab 0.20.5-ag (GBJ-1094 field log 2026-11-30): the vendor runtime
+    // stamp is BOOKKEEPING, not a load-bearing step — it must never kill
+    // the install. On a bare machine installDir does not exist yet (repo
+    // staging in section 5 below creates it), so a naked copyFileSync here
+    // threw ENOENT 44ms into the native driver and dropped the machine
+    // into the (AV-dead) ps1 fallback. PS1's Copy-Item was non-terminating
+    // by default; restore that tolerance and create the dir.
+    try {
+      const vendorStamp = path.join(vendorDir, 'vendor-runtime-stamp.json')
+      if (fs.existsSync(vendorStamp)) {
+        fs.mkdirSync(installDir, { recursive: true })
+        fs.copyFileSync(vendorStamp, path.join(installDir, 'vendor-runtime-stamp.json'))
+      }
+    } catch {
+      log('[vendor] WARNING: vendor-runtime-stamp copy failed (non-fatal; next run re-syncs)')
+    }
+  } else if (gates.venv.recordStamp) {
+    // PS1 0.17.7 elseif EXECUTION half: healthy venv, no installed stamp —
+    // record the vendor stamp and keep the venv (fail-safe bookkeeping).
+    log(`[vendor] venv gate: ${gates.venv.reason}`)
+    try {
+      const vendorStamp = path.join(vendorDir, 'vendor-runtime-stamp.json')
+      if (fs.existsSync(vendorStamp) && !fs.existsSync(path.join(installDir, 'vendor-runtime-stamp.json'))) {
+        fs.mkdirSync(installDir, { recursive: true })
+        fs.copyFileSync(vendorStamp, path.join(installDir, 'vendor-runtime-stamp.json'))
+      }
+    } catch {
+      /* non-fatal: next run retries */
     }
   }
 

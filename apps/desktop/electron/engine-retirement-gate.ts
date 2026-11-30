@@ -61,6 +61,12 @@ export interface EngineRetirementVerdict {
 export interface VenvRestagingVerdict {
   /** True when the installed venv must be rebuilt (stamp mismatch / absent). */
   rebuildVenv: boolean
+  /**
+   * PS1 0.17.7 elseif semantics (crab 0.20.5-ag): healthy venv present, no
+   * installed stamp, readable vendor stamp — record the stamp, keep the venv.
+   * The stager's execution half reads this after the gate returns keep.
+   */
+  recordStamp?: boolean
   reason: string
 }
 
@@ -212,10 +218,21 @@ export function classifyVenvRestaging(
   const installedCommit = probes.readJsonField(installedStamp, 'commit')
   const vendorCommit = probes.readJsonField(vendorStamp, 'commit')
 
-  if (installedCommit === null || vendorCommit === null) {
-    // Unreadable stamps fail OPEN to a rebuild: an unreadable stamp is
-    // indistinguishable from a broken one, and the venv rebuild is the safe
-    // side (idempotent staging, one retired generation kept).
+  if (installedCommit === null) {
+    // PS1 0.17.7 elseif branch (crab 0.20.5-ag, 2026-11-30), faithfully:
+    // the elseif fires only when the installed stamp file is ABSENT —
+    // "Fresh install or pre-0.17.7 install with no stamp: record it now"
+    // and the venv is kept. A PRESENT-but-garbage stamp is still a mismatch
+    // in PS1 (catch sets "" which -ne vendor commit) → rebuild. Don't
+    // conflate the two: absent = record+keep, garbage = fail-open rebuild.
+    if (
+      !probes.exists(installedStamp) &&
+      vendorCommit !== null &&
+      probes.exists(venvPython) &&
+      probes.exists(venvSitePackages)
+    ) {
+      return { rebuildVenv: false, recordStamp: true, reason: 'healthy venv with no installed stamp; record stamp and keep venv (PS1 elseif semantics)' }
+    }
     return { rebuildVenv: true, reason: 'vendor/installed runtime stamp unreadable; rebuild venv' }
   }
 

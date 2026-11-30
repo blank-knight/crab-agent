@@ -228,6 +228,28 @@ test('fresh install with no venv needs no rebuild', () => {
   }
 })
 
+test('healthy venv + NO installed stamp keeps the venv and records the stamp (PS1 elseif, ag)', () => {
+  const home = mkTmpHome()
+  const install = path.join(home, 'hermes-agent')
+  const vendor = path.join(home, 'vendor')
+
+  try {
+    // The exact post-af-next-launch state on GBJ-1094: venv fully staged,
+    // vendor stamp readable, installed stamp never written (the af bug).
+    touch(install, HEALTHY_VENV)
+    writeStamp(vendor, 'vendor-runtime-stamp.json', 'new')
+    assert.equal(fs.existsSync(path.join(install, 'vendor-runtime-stamp.json')), false)
+
+    const verdict = classifyVenvRestaging({ installDir: install, vendorDir: vendor })
+    // PS1 0.17.7 elseif: record it now, keep the venv — NO rebuild.
+    assert.equal(verdict.rebuildVenv, false)
+    assert.equal(verdict.recordStamp, true)
+    assert.match(verdict.reason, /record stamp and keep venv/)
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
 // --- combined pre-flight ----------------------------------------------------
 
 test('classifyRuntimeHealth reports both gates together', () => {
