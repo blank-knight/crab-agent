@@ -338,6 +338,14 @@ CANONICAL_PROVIDERS: list[ProviderEntry] = [ProviderEntry(*row) for row in (
     ("zai", "Z.AI / GLM", "Z.AI / GLM (Zhipu direct API)"),
     ("kimi-coding", "Kimi / Kimi Coding Plan", "Kimi Coding Plan (api.kimi.com & Moonshot API)"),
     ("kimi-coding-cn", "Kimi / Moonshot (China)", "Kimi / Moonshot China (Domestic direct API)"),
+    # crab 0.20.5-ag (2026-11-30): the missing roster half of the 11-25 CN
+    # presets. auth.py registered credentials for volcengine/qianfan/
+    # siliconflow, but CANONICAL_PROVIDERS is the display roster — a slug
+    # absent here never reaches provider_catalog() and never renders a Keys
+    # card, no matter what the registry or the TS PROVIDER_GROUPS carry.
+    ("volcengine", "Doubao / Volcengine Ark", "Doubao (Volcengine Ark, domestic direct API)"),
+    ("qianfan", "Baidu Qianfan", "ERNIE / Baidu Qianfan (domestic direct API)"),
+    ("siliconflow", "SiliconFlow", "SiliconFlow (domestic aggregator, direct API)"),
     ("stepfun", "StepFun Step Plan", "StepFun Step Plan (Agent / coding models via Step Plan API)"),
     ("minimax", "MiniMax", "MiniMax (Global direct API)"),
     ("minimax-oauth", "MiniMax (OAuth)", "MiniMax via OAuth browser login (Coding Plan, minimax.io)"),

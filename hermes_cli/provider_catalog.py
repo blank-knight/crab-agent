@@ -112,7 +112,7 @@ def provider_catalog() -> list[ProviderDescriptor]:
     # (stable within-group order preserved) at this exit point. Non-domestic order is
     # untouched, and the `order` field itself still carries the canonical index.
     _DOMESTIC_FIRST_SLUGS = (
-        "doubao", "wenxin", "deepseek", "zai", "kimi-coding-cn", "minimax-cn",
+        "volcengine", "qianfan", "doubao", "wenxin", "deepseek", "zai", "kimi-coding-cn", "minimax-cn",
         "alibaba", "xiaomi", "siliconflow", "tencent-tokenhub", "tencent-tokenplan", "qwen-oauth",
     )
     out.sort(key=lambda d: (

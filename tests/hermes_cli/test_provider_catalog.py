@@ -64,7 +64,7 @@ def test_domestic_providers_pinned_to_top():
     catalog order, and the domestic group keeps its pinned relative order.
     """
     from hermes_cli.provider_catalog import provider_catalog
-    _DOMESTIC = ("doubao", "wenxin", "deepseek", "zai", "kimi-coding-cn",
+    _DOMESTIC = ("volcengine", "qianfan", "doubao", "wenxin", "deepseek", "zai", "kimi-coding-cn",
                  "minimax-cn", "alibaba", "xiaomi", "siliconflow",
                  "tencent-tokenhub", "tencent-tokenplan", "qwen-oauth")
     order = [d.slug for d in provider_catalog()]
