@@ -406,6 +406,12 @@ export function ProvidersSettings({
   const [disconnecting, setDisconnecting] = useState<null | string>(null)
   // Free-text filter for the API-keys view (provider name / env-var key / desc).
   const [keyQuery, setKeyQuery] = useState('')
+  // crab 0.20.5-ag (11-25 plan, landed 12-01): Keys page leads with the
+  // domestic first batch + custom endpoints; everything else (Kimi/MiniMax/
+  // SiliconFlow were deliberately batched to "more" — aggregator pricing
+  // clashes with the qiji packages — and all foreign providers) collapses
+  // behind a disclosure. Mirrors the Accounts view's showAll pattern.
+  const [showMoreProviders, setShowMoreProviders] = useState(false)
   // The onboarding overlay owns the OAuth flow. Watch its `manual` flag so we
   // re-read connection state when the user finishes (or dismisses) a sign-in
   // they launched from this page — otherwise the cards keep their stale status.
@@ -527,6 +533,16 @@ export function ProvidersSettings({
   if (showApiKeys) {
     const q = normalize(keyQuery)
 
+    // 11-25 plan: first batch = domestic pins + custom/local (priority < 17);
+    // the rest collapses behind "其他提供方" unless searched (a query
+    // intentionally searches the FULL list, disclosure stays untouched).
+    const FIRST_BATCH_CUTOFF = 17
+    const firstBatch = q ? [] : keyGroups.filter(g => g.priority < FIRST_BATCH_CUTOFF)
+    const moreGroups = q
+      ? keyGroups
+      : keyGroups.filter(g => g.priority >= FIRST_BATCH_CUTOFF)
+    const showMore = q ? true : showMoreProviders
+
     const visibleGroups = q
       ? keyGroups.filter(group => {
           const haystack = [group.name, group.description ?? '', group.primary[0], ...group.advanced.map(([k]) => k)]
@@ -534,6 +550,17 @@ export function ProvidersSettings({
           return haystack.some(s => s.toLowerCase().includes(q))
         })
       : keyGroups
+
+    const renderGroup = (group: ProviderKeyGroup) => (
+      <ProviderKeyRows
+        expanded={openProvider === group.name}
+        group={group}
+        key={group.name}
+        onExpand={() => setOpenProvider(group.name)}
+        onToggle={() => setOpenProvider(prev => (prev === group.name ? null : prev))}
+        rowProps={rowProps}
+      />
+    )
 
     return (
       <SettingsContent>
@@ -550,16 +577,28 @@ export function ProvidersSettings({
             />
             {visibleGroups.length > 0 ? (
               <div className="grid gap-2">
-                {visibleGroups.map(group => (
-                  <ProviderKeyRows
-                    expanded={openProvider === group.name}
-                    group={group}
-                    key={group.name}
-                    onExpand={() => setOpenProvider(group.name)}
-                    onToggle={() => setOpenProvider(prev => (prev === group.name ? null : group.name))}
-                    rowProps={rowProps}
-                  />
-                ))}
+                {q
+                  ? visibleGroups.map(renderGroup)
+                  : [
+                      ...firstBatch.map(renderGroup),
+                      moreGroups.length > 0 && (
+                        <button
+                          className={cn(
+                            'flex items-center justify-center gap-1.5 rounded-[6px] px-3 py-2 text-[length:var(--conversation-caption-font-size)] text-muted-foreground transition-colors hover:bg-(--ui-control-hover-background)',
+                            showMore && 'mb-1'
+                          )}
+                          key="more-providers-disclosure"
+                          onClick={() => setShowMoreProviders(prev => !prev)}
+                          type="button"
+                        >
+                          {showMore
+                            ? t.settings.providers.collapse
+                            : `${t.settings.providers.otherProviders} (${moreGroups.length})`}
+                          <ChevronDown className={cn('size-3.5 transition', showMore && 'rotate-180')} />
+                        </button>
+                      ),
+                      ...(showMore ? moreGroups.map(renderGroup) : [])
+                    ]}
               </div>
             ) : (
               <div className="grid min-h-24 place-items-center px-4 py-6 text-center text-[length:var(--conversation-caption-font-size)] text-muted-foreground">
