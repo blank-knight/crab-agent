@@ -102,6 +102,31 @@ export const providerMeta = (name: string) =>
 
 export const providerPriority = (name: string) => providerMeta(name)?.priority ?? 99
 
+// crab 0.20.5-ag (2026-11-30 night shift): the backend emits CANONICAL
+// English labels ('Doubao / Volcengine Ark', 'Z.AI (GLM)', ...) as
+// provider_label, while the CN preset groups in PROVIDER_GROUPS carry
+// Chinese names — the exact-name match above never hits, every domestic
+// card sank to priority 99 (bottom of the Keys page) since 11-25. Map the
+// backend labels onto the group names so meta/priority/docs resolve.
+const BACKEND_LABEL_TO_GROUP: Record<string, string> = {
+  'Doubao / Volcengine Ark': '豆包（火山引擎）',
+  'Baidu Qianfan': '文心一言（百度千帆）',
+  'Qwen Cloud': '通义千问（阿里 DashScope）',
+  'Z.AI (GLM)': '智谱GLM',
+  'Z.AI / GLM': '智谱GLM',
+  'Kimi / Moonshot (China)': 'Kimi（国内线）',
+  'Kimi / Kimi Coding Plan': 'Kimi（月之暗面）',
+  'MiniMax (China)': 'MiniMax（国内线）',
+  'SiliconFlow': '硅基流动',
+  'Tencent TokenHub': '腾讯元宝（混元）',
+  'Tencent TokenPlan': '腾讯元宝（混元）',
+  'Xiaomi MiMo': 'Xiaomi MiMo'
+}
+
+/** Resolve a backend provider label to the canonical PROVIDER_GROUPS name. */
+export const providerGroupName = (name: string) =>
+  BACKEND_LABEL_TO_GROUP[name] ?? name
+
 const POLLUTING_PATH_PARTS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function isSafePart(part: string): boolean {

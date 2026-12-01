@@ -32,7 +32,7 @@ import type { EnvVarInfo, OAuthProvider } from '@/types/hermes'
 import { isKeyVar, ProviderKeyRows } from './credential-key-ui'
 import { CustomEndpointsSettings } from './custom-endpoints-settings'
 import { SettingsCategoryHeading, useEnvCredentials } from './env-credentials'
-import { providerGroup, providerMeta, providerPriority } from './helpers'
+import { providerGroup, providerGroupName, providerMeta, providerPriority } from './helpers'
 import { LocalModelsSettings } from './local-models-settings'
 import { SettingsContent, SettingsSkeleton } from './primitives'
 import { SettingsProfileScope } from './profile-scope'
@@ -93,7 +93,12 @@ function buildProviderKeyGroups(vars: Record<string, EnvVarInfo>): ProviderKeyGr
     for (const scopedInfo of scopedInfos) {
       // Prefer the backend-supplied provider label/id so the Keys tab groups by
       // the same identity the CLI picker uses; fall back to the prefix guess.
-      const name = scopedInfo.provider_label?.trim() || scopedInfo.provider?.trim() || providerGroup(key)
+      // crab 0.20.5-ag night: backend labels are CANONICAL English while the
+      // CN preset groups use Chinese names — normalize through the label map
+      // so meta/priority/docs resolve (else every domestic card sank to 99).
+      const name = providerGroupName(
+        scopedInfo.provider_label?.trim() || scopedInfo.provider?.trim() || providerGroup(key)
+      )
 
       if (name === 'Other') {
         continue

@@ -12,6 +12,8 @@ import {
   getNested,
   isExternalMemoryProvider,
   providerGroup,
+  providerGroupName,
+  providerPriority,
   sectionFieldEntries,
   setNested,
   stripToolsetLabel
@@ -130,18 +132,42 @@ describe('settings helpers', () => {
   describe('providerGroup', () => {
     it('prefers the longest matching prefix so CN/regional buckets win', () => {
       // MINIMAX_CN_ must beat the generic MINIMAX_ prefix.
-      expect(providerGroup('MINIMAX_CN_API_KEY')).toBe('MiniMax (China)')
+      expect(providerGroup('MINIMAX_CN_API_KEY')).toBe('MiniMax（国内线）')
       expect(providerGroup('MINIMAX_API_KEY')).toBe('MiniMax')
       // KIMI_CN_ likewise must beat KIMI_.
-      expect(providerGroup('KIMI_CN_API_KEY')).toBe('Kimi (China)')
-      expect(providerGroup('KIMI_API_KEY')).toBe('Kimi / Moonshot')
+      expect(providerGroup('KIMI_CN_API_KEY')).toBe('Kimi（国内线）')
+      expect(providerGroup('KIMI_API_KEY')).toBe('Kimi（月之暗面）')
       // HERMES_QWEN_ shares the HERMES_ stem with other integrations.
-      expect(providerGroup('HERMES_QWEN_BASE_URL')).toBe('DashScope (Qwen)')
+      expect(providerGroup('HERMES_QWEN_BASE_URL')).toBe('通义千问（阿里 DashScope）')
       expect(providerGroup('GEMINI_API_KEY')).toBe('Gemini')
     })
 
     it('falls back to "Other" for un-grouped env vars', () => {
       expect(providerGroup('SOMETHING_RANDOM')).toBe('Other')
+    })
+
+    it('maps backend CANONICAL labels onto the CN group names (ag night fix)', () => {
+      // The backend emits provider_label from CANONICAL_PROVIDERS (English),
+      // while the CN preset groups carry Chinese names — buildProviderKeyGroups
+      // normalizes through providerGroupName so priority/meta resolve.
+      expect(providerGroupName('Doubao / Volcengine Ark')).toBe('豆包（火山引擎）')
+      expect(providerGroupName('Baidu Qianfan')).toBe('文心一言（百度千帆）')
+      expect(providerGroupName('Z.AI (GLM)')).toBe('智谱GLM')
+      expect(providerGroupName('Qwen Cloud')).toBe('通义千问（阿里 DashScope）')
+      expect(providerGroupName('Tencent TokenHub')).toBe('腾讯元宝（混元）')
+      expect(providerGroupName('SiliconFlow')).toBe('硅基流动')
+      // unmapped names pass through untouched
+      expect(providerGroupName('DeepSeek')).toBe('DeepSeek')
+      expect(providerGroupName('Whatever Else')).toBe('Whatever Else')
+    })
+
+    it('domestic labels resolve their pinned priorities through the map', () => {
+      expect(providerPriority(providerGroupName('Doubao / Volcengine Ark'))).toBe(5)
+      expect(providerPriority(providerGroupName('Baidu Qianfan'))).toBe(6)
+      expect(providerPriority(providerGroupName('Tencent TokenHub'))).toBe(7)
+      expect(providerPriority(providerGroupName('DeepSeek'))).toBe(8)
+      expect(providerPriority(providerGroupName('Qwen Cloud'))).toBe(9)
+      expect(providerPriority(providerGroupName('Z.AI (GLM)'))).toBe(10)
     })
   })
 
