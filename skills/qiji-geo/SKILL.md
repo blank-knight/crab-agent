@@ -1,12 +1,12 @@
 ---
 name: qiji-geo
-description: "奇计GEO平台自动化（网页端 + 桌面客户端）。网页端操作 geo.heikexia.cc：AI可见度诊断、诊断报告、关键词管理、爆文复刻、文章列表、账号权益查询。桌面客户端（auth helper.exe）操作16个社媒平台分发 + 8个AI认证。当用户提到奇计、GEO诊断、AI可见度、品牌诊断、geo.heikexia、auth helper、社媒分发 时加载。"
-version: 2.0.0
+description: "奇计GEO平台自动化+内容生成全套（网页端 + 桌面客户端 + 三阶段内容脑）。网页端操作GEO服务端（GEO_URL 环境变量配置）：AI可见度诊断、关键词管理、爆文复刻、文章列表、权益查询。桌面客户端（auth helper.exe）操作16社媒分发 + 8个AI认证。内容生成三阶段：A企业知识图谱(15字段/8行业模板)→B关键词+长尾词(组合词≤50/4类长尾≤200/三问校验)→C写作指令(12平台/六道质检/防编造)。当用户提到奇计、GEO诊断、AI可见度、知识图谱、词库、长尾词、写作指令、全套配置、geo.heikexia、auth helper、社媒分发、WorkBuddy/技能市场上架 时加载。"
+version: 2.2.0
 ---
 
 # 奇计GEO平台自动化 Skill
 
-通过 Playwright 自动化操作奇计GEO平台 (geo.heikexia.cc)。
+通过 Playwright 自动化操作奇计GEO平台（GEO服务端网址通过 GEO_URL 环境变量配置，不同 OEM 贴牌商可自定义）。
 
 ## 仓库绑定（重要）
 
@@ -32,7 +32,7 @@ version: 2.0.0
 
 - Node.js >= 18
 - Playwright（`npm install playwright` 或在 skill 目录 `npm install`）
-- 网络可访问 GEO 管理后台（默认 geo.heikexia.cc，可自定义）
+- 网络可访问 GEO 服务端（通过 GEO_URL 环境变量配置，不同贴牌商不同）
 
 ## 凭证配置（Agent 自动处理）
 
@@ -51,6 +51,24 @@ Agent 首次执行 GEO 命令时，自动检测凭证：
 - **授权码**：打开桌面客户端登录界面，上面显示的那串数字
 
 ⚠️ udid 无法自动提取（LevelDB block 压缩问题，见已知限制 #5），需用户手动提供。
+
+### ⚠️ 凭证预检必须先于一切执行（✅ 已实施 2026-09-13）
+
+**规则**：任何 GEO 命令执行前，脚本自身会做 Step 0 预检——缺凭证立即结构化退出（exit 3），**浏览器/playwright 不会加载**。Agent 收到 exit 3 后按 hints 向用户一次性问齐，写入 `~/.hermes/.env` 再重跑。
+
+**preflight 命令（显式查询，Agent 决策树第一步）**：
+```bash
+node scripts/geo-cli.js preflight
+# 凭证齐全: {"success":true,"data":{"ask_user":false,"missing":[]}}
+# 缺凭证:   {"success":false,"data":{"ask_user":true,"missing":["GEO_URL",...],"hints":{...}}}  exit 3
+```
+
+**Agent 行为规范（先问后跑铁律）**：
+1. 用户首次提到 GEO 需求 → 先跑 `preflight`（毫秒级，无副作用）
+2. `ask_user:true` → 把 `hints` 里的每一项用人话问用户（一次性问齐，不挤牙膏）
+3. 收到答案 → 写入 `~/.hermes/.env`（GEO_URL/GEO_USERNAME/GEO_PASSWORD/GEO_UDID）→ 重跑 `preflight` 确认
+4. 齐了才执行业务命令；之后挂「首次使用引导」（知识库/指令配置，见下方章节）
+5. GEO_UID 不用问用户——脚本自动调远程 API 获取
 
 ## 可用命令
 
@@ -199,6 +217,20 @@ node scripts/geo-cli.js seo-publish \
 ## GEO 全流程引导（核心）
 
 当用户触发 GEO skill（提到奇计、GEO、AI可见度、品牌诊断等关键词），**不要等着用户发指令**，而是主动引导走完整流程。
+
+### 内容生成三阶段（2026-12-02 融合「全套助手」，A→B→C 串行）
+
+> 13 个内容规则文件（企业知识图谱15字段/词库/写作指令）已并入 references/。三层有依赖：**B、C 优先复用 A 的知识库结果**；没有知识库时 B 走行业兜底、C 走通用底料。每层都内置合规校验/去伪存真，防编造是硬约束。
+
+| 阶段 | 做什么 | 规则文件 | 产物落 GEO 系统 |
+|------|--------|---------|----------------|
+| **A 企业知识图谱** | 15 字段填写建议（品牌消歧→行业匹配→风格推荐→反推→合规校验） | references/field-rules.md / references/industry-templates.md / references/direction-copy-dictionary.md / references/reverse-inference-rules.md / references/de-fake-compliance.md | 企业知识库 |
+| **B 关键词+长尾词** | 主词（组合词，≤50）+ 长尾词（4类，≤200）+ 三问校验 | references/keyword-levels.md / references/longtail-modifiers.md / references/keyword-validation.md / references/industry-keywords.md | 关键词 / 写作标题 |
+| **C 写作指令** | 文章指令+标题指令（12平台×行业），系统变量占位符原样保留 | references/platform-rules.md / references/platform-instruction-templates.md / references/industry-instruction-templates.md / references/instruction-qa-rules.md | 写作指令 |
+
+**阶段 C 铁律（写进每条指令）**：`{训练词占位符}`/`{转化词占位符}` 是系统变量原样保留；文章指令不加【标题】段；一个长尾词只生成一个标题；FAQ 答案只写有真实依据的信息，没有就模糊表述，**绝不编造具体数字/价格/周期**。输出最上面附「标题填空词表」。
+
+**完整决策树与输出格式见新 SKILL.md 姊妹篇**：本 skill 的 13 个规则文件与「奇计GEO全套助手」上游包同源（2026-12-02 桌面 zip 融合）。当用户说"做全套配置/知识图谱/词库/写作指令"时按 A→B→C 引导；单点需求单独走对应阶段。
 
 ### 引导决策树
 
@@ -526,6 +558,17 @@ GEO_UDID=授权码         # 一次性向用户获取，写入 .env
 GEO_UID=用户ID          # Agent 自动调远程API获取，不需要用户提供
 ```
 
+### 远程服务器的作用（2026-07-25 架构澄清）
+
+远程服务器（`REMOTE_BASE`，默认 `http://8.138.58.181`，通过 `GEO_API_URL` 环境变量配置）**仅服务 auth helper 客户端**（push 发布、account-status 查授权状态）。
+
+之前 geo-cli.js 启动时调远程 API 的 `get-web-url` 自动获取 GEO 网址——这个机制已砍掉。原因：
+- 远程服务器返回的 `api_url`、`uid` 等信息，用户都能直接提供
+- 调远程服务器多了一个网络故障点
+- 不同 OEM 贴牌商有不同的远程服务器地址，硬编码 fallback 不通用
+
+**现在 GEO 网址统一由 `GEO_URL` 环境变量提供，首次使用时引导用户输入。** 所有贴牌商通用，零硬编码。
+
 ### 双 API 架构（关键）
 
 客户端有**两套后端**：
@@ -539,6 +582,12 @@ GEO_UID=用户ID          # Agent 自动调远程API获取，不需要用户提�
 - 但 HTTP `/json/version` 请求全部超时——安全软件在 HTTP 层面掐断响应
 - WebSocket 能连上（日志显示 `<ws connected>`），但 Playwright 的 `firstWindow()` 和 `app.windows()` 超时
 - **结论：这台机器上无法通过 CDP 控制 Electron 客户端，必须走 PowerShell 代理 + Flask API**
+
+### auth helper 在线更新机制（2026-08-27 逆向确认）
+- 检查更新：GET `http://8.138.58.181/api/zhushou/get_update_log`（**无参可调通**；带 udid 参数则校验授权，无效值返回 code:0「授权码暂未授权」）。返回 data.new_version（如 V3.0.4）+ data.version_url + logs 公告列表
+- version_url 是阿里云 OSS 直链（实测 `https://qiyinai.oss-cn-shanghai.aliyuncs.com/exe/auth%20helper%20Setup%203.0.4.exe`，bucket=qiyinai）——上游商「小水管 API 查版本 + OSS 扛大文件」架构，Qiji 发版 OSS 方案即参照此
+- 客户端版本比较剥 V 前缀数字比；下载方式=**跳浏览器**（downloadUpdate() 创建 `<a href=version_url target=_blank download>`），非应用内下载
+- resources/app-update.yml（owner: your-github-username）是 electron-builder 默认模板残留，GitHub provider 从未配置——不是更新通道，排查时别被误导
 
 ### 客户端能力（16 个社媒平台 + 8 个 AI 认证）
 
@@ -587,7 +636,7 @@ GEO_UID=用户ID          # Agent 自动调远程API获取，不需要用户提�
 
 ```javascript
 let rows = await frame.evaluate((cols) => {
-  const trs = document.querySelectorAll('table tbody tr, .fixed-table-body tbody tr');
+  const trs = document.querySelectorAll('table tbody tr');
   return Array.from(trs).map(tr => {
     let tds = Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim());
     // ⚠️ while 循环（不是 if）：有些表格前缀是 序号+checkbox 两列
@@ -624,9 +673,29 @@ for (const line of text.split('\n')) {
 ### 常见坑
 
 1. **列偏移（多列前缀）**：Bootstrap Table 有些页面有 序号+checkbox **两列**前缀。旧代码用 `if` 只去掉一个，导致字段仍然错位。必须用 `while` 循环去掉所有前导序号/空列。
-2. **重复数据**：`table` 和 `.fixed-table-body` 可能匹配到同一个 tbody，导致数据翻倍。用 `filter(r => r.keyword)` 去重。
+2. **重复数据（已修复）**：`table` 和 `.fixed-table-body` 的克隆 tbody 会导致数据翻倍。**所有选择器已统一为 `querySelectorAll('table tbody tr')`**，不再匹配 `.fixed-table-body`。
 3. **空表占位行**：Bootstrap Table 无数据时，tbody 里有1行显示"没有找到匹配的记录"。不过滤的话会返回1条假数据。用 `.includes('没有找到匹配')` 过滤。
 4. **诊断报告页**：该页面的表格结构可能跟其他页面不同，innerText 回退法可能也返回空。需要实际有数据时再验证。
+
+## 后端部署
+
+部署奇计后端到新服务器时，参考 `references/backend-deployment-guide.md`（宝塔面板部署全流程、83张表 vs 19张表区别、SQL已预打补丁、**⚠️ PHP 8.1 必须（不是7.4，SG Loader用8.1编译）**、**⚠️ IDC封未备案域名80/443→改非标端口8888**、putenv禁用函数坑、端口排查清单）。
+
+本地验证 API 交互（不需要 PHP/MySQL）参考 `references/backend-api-mock-testing.md`（Python Flask 模拟 v1 API、20个测试用例）。
+
+## 后端集成迁移（feat/backend-integration 分支）
+
+客户端正在从旧的 udid+`/api/zhushou/*` 架构迁移到 Bearer token+`/api/client/v1/*` 架构。
+
+**完整迁移清单见 `references/backend-integration-changelog.md`。** 以下是关键决策点：
+
+1. **udid 彻底废弃**：新接口用 Bearer token 鉴权，不再需要 udid。geo-client.py 中所有 udid 相关代码删除。
+2. **is_custom_key 驱动 UI 行为**：`0`=跳过引导页+隐藏 Key 配置+用后端下发 Key；`1`=保留引导页+用户配自己的 Key。
+3. **更新机制从 Git 改为 HTTP**：废弃 git fetch/pull，改为调 `/update/check` + zip 下载覆盖。
+4. **Token 上报**：`is_custom_key=0` 的用户每次 LLM 调用后要上报后端扣 score，额度不足时停止对话。
+5. **本地 Flask 不变**：社媒发布、AI 发布、平台授权等仍走 127.0.0.1:5000。
+
+迁移按 P0（登录+引导页）→ P1（注册+更新+上报）→ P2（旧接口全量迁移）分阶段。
 
 ## 文档索引
 
@@ -652,11 +721,11 @@ for (const line of text.split('\n')) {
 | 环境变量未设置 | ⚠️ **首次使用时最常见的问题。** Agent 自动检测 GEO_UDID/USERNAME/PASSWORD 是否缺失，缺失时一次性向用户要齐（账号+密码+授权码），写入 `~/.hermes/.env`。GEO_UID 自动调远程 API 获取，不需要用户提供 |
 | 客户端路径不对 | 代码自动搜索 `D:\GEO cli\`、`D:\geozg\`、`C:\geozg\`。都找不到时 Agent 用 `powershell.exe Get-ChildItem -Recurse` 全盘搜 `auth helper.exe`，找到后设环境变量 `GEO_CLIENT_EXE` 永久保存 |
 | Python 找不到（Windows） | Windows 10 的 `python3` 可能指向 Microsoft Store。Agent 直接用 Hermes 自带 Python：`C:\Users\<用户名>\AppData\Local\hermes\hermes-agent\venv\Scripts\python.exe`，不依赖系统 Python |
-| Playwright 未安装 | 离线包已预装 node_modules（prepare-offline.ps1 打包时自动 `npm install`）。如果报缺失，说明装的是旧版离线包——用最新代码重新编译即可。开发环境手动执行 `cd ~/.hermes/skills/qiji-geo && npm install` |
+| Playwright 未安装 | 离线包已预装 node_modules（prepare-offline.ps1 打包时自动 `npm install`）。如果报缺失，说明装的是旧版离线包——用最新代码重新编译即可。开发环境手动执行 `cd ~/.hermes/skills/qiji-geo && npm install`。**geo-cli.js 已改为延迟加载**：`require('playwright')` 从文件顶部移到 `createBrowser()` 内部，这样配置检查（GEO_URL 是否设置）先于模块加载，避免 playwright 缺失时掩盖配置错误 |
 | 网页端首次导航超时 | 首次加载 CDN 慢。Agent 自动重试一次，通常第二次成功 |
 | `page.waitForTimeout: Target page...has been closed` | 页面导航时 waitForTimeout 崩溃。goHome/clickMenu 内已加 try-catch 兜底，若新代码也遇到，同样用 `try { await page.waitForTimeout(N); } catch {}` 包裹 |
 | iframe 未加载 | `getFrame()` 已改为 async + 重试(15次/500ms间隔)，等待内容非空才返回。若仍报错，检查 `addtabs=1` 选择器是否匹配（菜单选择器可能变动，见 `references/platform-selectors.md`） |
-| 网络超时 | 确认能访问 geo.heikexia.cc，可能需要代理 |
+| 网络超时 | 确认 GEO_URL 设置正确且网络可访问该地址，可能需要代理。GEO_URL 尾部斜杠会被自动去掉 |
 | 表格解析全 undefined | Bootstrap Table 序号列偏移，见上方策略 A |
 | 关键词列对调 | 第一列是序号不是关键词，用 `tds.slice(1)` 跳过 |
 | 表格解析错位 | 第一列可能是序号或checkbox，用 `/^\d+$/` 检测并 slice |
