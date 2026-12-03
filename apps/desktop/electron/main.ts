@@ -5084,8 +5084,12 @@ async function resolveHermesBackend(backendArgs: string[]): Promise<ResolvedHerm
   // engine" bug). Only gate when a local vendor payload exists to restage
   // from (packaged bootstrap builds); CI/dev source runs skip. On marker
   // desktopVersion >= app version the runtime is current — use it.
+  // crab 0.20.5-ai: 升级闸盲区修复。旧逻辑 `!!activeBackend &&` 前置——活后端
+  // attach 时 runtimeOutdated 永远 false，常驻后端用户升级新包后永远跑旧引擎
+  // （引擎级修复如国内供应商清单对存量升级用户全部失效）。runtimeOutdated
+  // 必须独立于活后端存在性：只要包内有 vendor 载荷且 marker 旧，就该重铺。
+  // 重铺完成后 resolveInstallScript 的 bundled fast-path 自然重新拉起引擎。
   const runtimeOutdated =
-    !!activeBackend &&
     !bootstrapRepairRequested &&
     installShape() === 'checkout' &&
     IS_PACKAGED &&
