@@ -12748,6 +12748,26 @@ function startAttachedBackendMonitor(attached: AttachedBackend) {
 
 /** Discover and attach to the host's running backend; null means "spawn one". */
 function attachToRunningHostBackend(): Promise<AttachedBackend | null> {
+  // crab 0.20.5-ai: attach 快车道升级闸。活后端由旧引擎拉起的场景（常驻后端
+  // 用户升级新包）曾经直接 attach 成功返回，绕过 runtimeOutdated 检查——新
+  // 引擎/新供应商清单永远不生效（12-05 装机实锤：marker=ag 的旧后端活了 5 天，
+  // Keys 页点模型状态错乱）。修复：attach 前先判 runtimeOutdated，旧引擎的
+  // 活后端不 attach，让 boot 落回 resolveHermesBackend 走重铺；重铺完成后
+  // spawn 的新后端版本一致，正常 attach。判定条件与 5092 行闸门同源。
+  if (
+    !ISOLATED_BACKEND &&
+    installShape() === 'checkout' &&
+    IS_PACKAGED &&
+    fs.existsSync(path.join(process.resourcesPath, 'vendor', 'hermes-agent')) &&
+    isRuntimeOutdated(readBootstrapMarker(), app.getVersion())
+  ) {
+    rememberLog(
+      `[attach] active runtime predates app ${app.getVersion()}; skipping host-backend attach to force engine re-stage`
+    )
+
+    return Promise.resolve(null)
+  }
+
   const options = { isolated: ISOLATED_BACKEND, ledgerPath: spawnLedgerPath(HERMES_HOME, path.join) }
 
   return attachOrReserveSpawn(options, hostBackendAttachDeps(), hostSpawnGateDeps())

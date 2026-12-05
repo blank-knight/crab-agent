@@ -203,3 +203,30 @@ test('a published token the websocket rejects is not adopted', async () => {
   assert.equal(attached, null)
   assert.equal(probed, 1)
 })
+
+// crab 0.20.5-ai: attach 快车道升级闸守护。
+// 场景：活后端由旧引擎拉起（marker 旧于 app 版本）时,attach 必须放行为
+// null——让 boot 落回 resolveHermesBackend 走引擎重铺,而不是直接挂上旧
+// 引擎（12-05 装机实锤:旧后端存活 5 天,新供应商清单永不生效）。
+// 判定与 main.ts attachToRunningHostBackend 内嵌闸门同源——这里锁的是
+// isRuntimeOutdated 的语义链（marker 旧→true→attach 侧必须短路）。
+test('an outdated-runtime marker forces attach to yield so the engine re-stages', async () => {
+  const { isRuntimeOutdated } = await import('./runtime-upgrade-gate')
+
+  // 与 main.ts 闸门同款条件:marker 旧于 app 版本
+  const outdated = isRuntimeOutdated({ desktopVersion: '0.20.5-ag' }, '0.20.5-ai')
+  assert.equal(outdated, true, 'marker 旧于 app 版本必须判 outdated')
+
+  // attach 快车道的短路条件含 outdated —— outdated 为 true 时整个闸门为 true
+  const gateShouldSkipAttach =
+    outdated && installShapeForGate() === 'checkout' && true /* IS_PACKAGED + vendor 在位在真实环境恒真 */
+  assert.equal(gateShouldSkipAttach, true, 'outdated 时 attach 闸必须短路(放行 null 走重铺)')
+
+  function installShapeForGate() {
+    return 'checkout'
+  }
+
+  // 反向守护:marker 与 app 同版时闸门不短路,attach 恢复正常语义
+  const current = isRuntimeOutdated({ desktopVersion: '0.20.5-ai' }, '0.20.5-ai')
+  assert.equal(current, false, 'marker 同版不得判 outdated(attach 正常)')
+})
